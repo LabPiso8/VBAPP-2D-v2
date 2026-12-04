@@ -155,6 +155,7 @@ public:
 class SourceComponent : public juce::Component {
 public:
     SourceComponent(int id) : LoudSpeakerID(id) {
+		//tamaños fuentes y textos
         setSize(50, 50);
         angleLabel.setText("S" + juce::String(id), juce::dontSendNotification);
         angleLabel.setJustificationType(juce::Justification::bottom);
@@ -162,14 +163,18 @@ public:
         angleLabel.setSize(60, 20);
         addAndMakeVisible(angleLabel);
     }
+
+//actualizacion label de grados en los speakers
     void updateAngleLabel(float angleDegrees) {
         angleLabel.setText("S" + juce::String(LoudSpeakerID) + ":" +
             juce::String(angleDegrees, 1) + "°",
             juce::dontSendNotification);
     }
+
+//arrastre y suavizado por componente 
     void mouseDrag(const juce::MouseEvent& event) override;
     void mouseDown(const juce::MouseEvent& event) override;
-
+// reconocimiento de posicion central de la pantalla
     void setCentrePosition(juce::Point<float> newCenter) {
         setBounds(newCenter.x - getWidth() / 2,  // X centrado
             newCenter.y - getHeight() / 2, // Y centrado
@@ -212,7 +217,7 @@ public:
         g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
         g.drawText(juce::String(LoudSpeakerID), getLocalBounds(), juce::Justification::centred, false);
     }
-    
+    //asignacion de nuevas gananacias
     void setGain(float newGain) {
         gain = newGain;
     }
@@ -285,13 +290,7 @@ public:
     float lastSentAngle  = -361.0f; // ultimo angulo (grados) enviado por ESTA fuente
     juce::Label angleLabel;
 };
-//Recuerda donde dejo el usuario cada elemento (altavoces o fuentes virtuales) para poder
-//reescalarlos al cambiar el tamano de la ventana SIN perder la disposicion.
-//Guarda la posicion EXACTA (en unidades de radio, respecto al centro de la pestana). Reescalar
-//desde pixeles enteros acumula error de redondeo y, en redimensionados lentos, deja los
-//elementos "pegados". Si algo movio un elemento (arrastre del usuario, updateSourcesLayout,
-//recall de un snapshot...) se detecta comparando con la ultima posicion puesta y se toma la nueva.
-//Solo coloca componentes: no calcula ganancias ni envia MIDI.
+
 class ScaledPlacement
 {
 public:
@@ -397,7 +396,7 @@ public:
         int midiChannel = 1;      // Canal MIDI (por defecto 1)
         int controlNumber = 0;
     };
-    //_______1_______ y ---4---//para mapear las ganancias
+    //para mapear las ganancias conecatado con el vbappimplementation
     std::vector<float> getVirtualSourceGains(int sourceID) {
         const juce::ScopedLock lock(gainslock);
         for (const auto& vsData : virtualSourcesGains) {
@@ -452,14 +451,14 @@ public:
         
     }
     //---------------------------------------------------------------------------*quitar----------------------------*//
-    void debugPrintMixConfigs() {
-        for (const auto& mix : MixConfigs) {
-            DBG("Mix: " << mix.mixName);
-            for (int ch = 0; ch < mix.channelSysex.size(); ++ch) {
-                DBG("  Channel " << ch + 1 << ": " << mix.channelSysex[ch]);
-            }
-        }
-    }
+   // void debugPrintMixConfigs() {
+     //   for (const auto& mix : MixConfigs) {
+     //       DBG("Mix: " << mix.mixName);
+    //        for (int ch = 0; ch < mix.channelSysex.size(); ++ch) {
+     //           DBG("  Channel " << ch + 1 << ": " << mix.channelSysex[ch]);
+    //        }
+    //    }
+  //  }
 
 
     std::unique_ptr<juce::MidiOutput> midiOutput;
@@ -539,7 +538,7 @@ public:
     }
     juce::OwnedArray<SourceComponent> configSources;
 
-
+// configuracion de los elementos de la ventana de configruacion
     ConfigTab(MainComponent& parent) : owner(parent) {
         addAndMakeVisible(loudspeakersInput);
         loudspeakersInput.setText("2");
@@ -565,7 +564,7 @@ public:
         MidiConfigbox.addItem("Yamaha CL5 config (32x16)", 2);
         MidiConfigbox.addItem("Load another config", 3);
         SnapshotsButton.onClick = [this]() { owner.showSnapshotsWindow(); };
-
+// en esta seccion se puede añadir en el combobox de MIDI config
         MidiConfigbox.onChange = [this] {
             if (MidiConfigbox.getSelectedId() == 3) {
                 owner.loadMidiConfiguration();
@@ -588,13 +587,18 @@ public:
                 }
 
                 juce::File configFile;
-                
+               //esta seccion es porque Juce al momento de empaquetar el codigo cambia segun el sistema operativo y el modo de compilacion, 
+				//cambia la forma en la que reconoce las rutas para buscar archivos y empaqueta todo, como el csv especificamente.
+				//Hace falta la revision en como solucionar esto en la seccion de archive porque siguiendo esta misma ruta no reconoce el archivo cuando se comparte la 
+				//aplicacion empaquetada
+
+				//entonces aqui se especifica cuando corra en modo debug (PC)
 #ifdef JUCE_DEBUG
                 // En modo debug busca el archivo en la carpeta Source
                 juce::File projectFolder = juce::File::getCurrentWorkingDirectory().getParentDirectory().getParentDirectory();
                 configFile = projectFolder.getChildFile("Source").getChildFile(configFileName);
                 configFile = juce::File(__FILE__).getParentDirectory().getChildFile(configFileName); //agregado para macbook
-         
+    //aqui en modo release (pc)     
 #else
                 // En modo release busca el archivo junto al ejecutable
                 juce::File executableFile = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
@@ -605,7 +609,7 @@ public:
                 if (configFile.existsAsFile()) {
                     owner.MixConfigs = owner.loadConfigFromCSV(configFile);
                     //quitar//
-                    owner.debugPrintMixConfigs();
+                   // owner.debugPrintMixConfigs();
                     if (owner.MixConfigs.empty()) {
                         juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::InfoIcon, "Error", "Mixes not loaded. Please, verify CSV file.", " ");
                     }
@@ -623,7 +627,7 @@ public:
             }
             };
 
-
+//ingreso, configuracion y set up de las fuente virtuales con la comunicacion MIDI caragada, como mixes como canales. 
         addAndMakeVisible(VirtualSourceInput);
         VirtualSourceInput.setText("1");
         VirtualSourceInput.onReturnKey = [this]
@@ -636,7 +640,7 @@ public:
                             // Verificar que tenemos valores para este mix y altavoz
                             if (mixIndex < owner.MixConfigs.size() &&
                                 speakerIndex < owner.MixConfigs[mixIndex].channelValues.size()) {
-
+//conversion de valore a lsb y msb y envio de ceros para inicializar.
                                 uint16_t value = owner.MixConfigs[mixIndex].channelValues[speakerIndex];
                                 uint8_t lsb, msb;
                                 hexToLSBMSB(juce::String::toHexString(value).paddedLeft('0', 4), lsb, msb);
@@ -662,7 +666,7 @@ public:
     }
 
 
-
+// dibujado de la ventana de configuracion
     void paint(juce::Graphics& g) override {
         g.fillAll(juce::Colours::lightgrey);
         // Dibujar crculo mpequeo (escala 0.7)
